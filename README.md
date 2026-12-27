@@ -7,7 +7,7 @@ A year-long game for learning Finnish, from zero towards B1 and B2. It runs in t
 1. On github.com choose **New repository**. Name it `vuosi-suomeksi`, keep it **Public**, and create it.
 2. Choose **uploading an existing file**. Drag in everything that is inside this folder, folders included. Wait for the upload to finish, then **Commit changes**.
 3. Open **Settings, Pages**. Under *Branch* pick `main` and `/ (root)`, then **Save**.
-4. After a minute or two the game is at `https://YOUR-NAME.github.io/vuosi-suomeksi/`.
+4. After a minute or two the game is at `https://selorme.github.io/vuosi-suomeksi/`.
 
 ## Install it on a phone
 
