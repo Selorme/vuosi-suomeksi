@@ -1,6 +1,6 @@
 /* Keeps the game on the phone. The game itself is stored at once; sounds are stored as you use them, or all together from Settings. */
-const V='vs-4aabbe1a',A='vs-audio-ca6cdf0e';
-const CORE=["./", "index.html", "data.json", "icons.json", "ocean.json", "audio/index.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "js/core.js", "js/extras.js", "js/fin.js", "js/play.js", "js/three.min.js", "js/ui.js", "js/world.js"];
+const V='vs-85fa95c6',A='vs-audio-2d476958';
+const CORE=["./", "index.html", "data.json", "icons.json", "people.json", "ocean.json", "audio/index.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "js/core.js", "js/extras.js", "js/fin.js", "js/people.js", "js/play.js", "js/sculpt.js", "js/shape.js", "js/three.min.js", "js/town.js", "js/ui.js", "js/world.js"];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('vs-')&&x!==V&&x!==A).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET')return;
