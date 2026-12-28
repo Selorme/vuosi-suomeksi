@@ -11,7 +11,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 /* ---------- content ---------- */
 let D=null, ICONS={}, AUD={}, WORDS={}, WLIST=[], OCEAN=[];
 const ALONE=!!window.STANDALONE; /* the copy that runs without Claude, for example on GitHub Pages */
-const icon=n=>`<svg class="pic" viewBox="0 0 32 32" aria-hidden="true">${ICONS[n]||ICONS['star']||''}</svg>`;
+const icon=n=>`<svg class="pic" viewBox="3 3 66 66" aria-hidden="true">${ICONS[n]||ICONS['star']||''}</svg>`;
 const QUESTS=[
   {k:'a',en:'Meet seven words',fi:'Uudet sanat',sk:'listen',min:10},
   {k:'g',en:'Grammar workshop',fi:'Kielioppipaja',sk:'read',min:12},
@@ -42,7 +42,7 @@ let S=blank(), dbDoc=null, partDoc=null, dbReady=false, saveT=0;
 function mergeState(a,b){ /* keep the furthest progress from two devices */
   if(!b)return a;const n=(b.t||0)>(a.t||0),o={...blank(),...(n?a:b),...(n?b:a)};
   o.done={...a.done,...b.done};o.cp={...a.cp};for(const k in b.cp||{})o.cp[k]=Math.max(o.cp[k]||0,b.cp[k]);
-  o.can={...a.can,...b.can};o.sec={...a.sec,...b.sec};o.read={...a.read,...b.read};o.best={...a.best};for(const k in b.best||{})o.best[k]=Math.max(o.best[k]||0,b.best[k]);
+  o.can={...a.can,...b.can};o.sec={...a.sec,...b.sec};o.read={...a.read,...b.read};o.acts={...a.acts,...b.acts};o.sights={...a.sights,...b.sights};o.best={...a.best};for(const k in b.best||{})o.best[k]=Math.max(o.best[k]||0,b.best[k]);
   o.srs={...a.srs};for(const k in b.srs||{})if(!o.srs[k]||b.srs[k][1]>o.srs[k][1])o.srs[k]=b.srs[k];
   o.days={...a.days};for(const k in b.days||{})if(!o.days[k]||(b.days[k].m||0)>(o.days[k].m||0))o.days[k]=b.days[k];
   const m=new Map();[...(a.own||[]),...(b.own||[])].forEach(x=>m.set(x.fi,x));o.own=[...m.values()];
@@ -104,32 +104,37 @@ async function loadSprite(f){if(bufs.has(f)){const b=bufs.get(f);bufs.delete(f);
     while(i+4<b.length){if(b[i]!==255||(b[i+1]&0xfe)!==0xf2){i++;continue}fr.push(i);i+=Math.floor(72000*BR[b[i+2]>>4]/22050)+(b[i+2]>>1&1)}fr.push(b.length);return{b,fr}})();
   bufs.set(f,p);p.catch(()=>bufs.delete(f));if(bufs.size>14)bufs.delete(bufs.keys().next().value);return p}
 const clean=t=>t.replace(/\s*\([^)]*\)/g,'').trim();
-const audKey=(t,f)=>{t=clean(t);return f&&AUD['f:'+t]?'f:'+t:AUD[t]?t:AUD['f:'+t]?'f:'+t:null};
+const audKey=(t,f)=>{t=clean(t);if(typeof f==='string'){if(AUD[f+':'+t])return f+':'+t;f=/^(Mikko|Eero|Shane|Ilja|Myyjä|Mies|Omistaja|Huoltomies|Puheenjohtaja|Opas)$/.test(f)?0:1}if(!f&&AUD['f:'+t]&&AUD[t]){let h=0;for(const c of t)h+=c.charCodeAt(0);f=h%2}return f&&AUD['f:'+t]?'f:'+t:AUD[t]?t:AUD['f:'+t]?'f:'+t:null};
 async function clipBuffer(t,f){const k=audKey(t,f);if(!k)return null;const[file,s,d]=AUD[k],{b,fr}=await loadSprite(file);
   const a=clamp(Math.floor(s*22050/576)-1,0,fr.length-2),z=clamp(Math.ceil(((s+d)*22050+1105)/576)+2,a+1,fr.length-1),part=b.slice(fr[a],fr[z]).buffer;
   const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,o=new O(1,1,22050),raw=await new Promise((y,n)=>{const q=o.decodeAudioData(part,y,n);q&&q.then&&q.then(y,n)});
   /* trim the silence that padding and the decoder leave */
   const x=raw.getChannelData(0),T=.004;let i=0,j=x.length-1;while(i<j&&Math.abs(x[i])<T)i++;while(j>i&&Math.abs(x[j])<T)j--;i=Math.max(0,i-700);j=Math.min(x.length,j+1500);
-  const out=new AudioBuffer({length:Math.max(1,j-i),sampleRate:raw.sampleRate,numberOfChannels:1});out.copyToChannel(x.slice(i,j),0);return out}
+  const out=new AudioBuffer({length:Math.max(1,j-i),sampleRate:raw.sampleRate,numberOfChannels:1});out.copyToChannel(x.slice(i,j),0);
+  /* nobody should rush at a learner: anything faster than an easy pace is slowed, at the same pitch */
+  const L=(t.replace(/^[^ :]+:/,'').match(/[a-zåäöšž]/gi)||[]).length,cap=/^[nq]?d(9|1\d|l)/.test(file)?12.4:11.2,q=L>2?L/cap/Math.max(.15,out.duration-.17):1;return q>1.04?stretchBuf(out,Math.min(q,1.5)):out}
+/* overlapping short slices, each laid where it best matches the last one */
+function stretchBuf(b,k){const x=b.getChannelData(0),sr=b.sampleRate,H=Math.round(sr*.013),W=H*2,R=Math.round(sr*.009),n=Math.round(x.length*k),y=new Float32Array(n+W),w=new Float32Array(W);for(let i=0;i<W;i++)w[i]=.5-.5*Math.cos(Math.PI*2*(i+.5)/W);let p=0;for(let o=0;o<n;o+=H){let a=Math.round(o/k);if(o){const want=p+H;let best=-1e9,at=a;for(let d=-R;d<=R;d+=2){const s=a+d;if(s<0||s+H>x.length||want+H>x.length)continue;let c=0,e=1e-6;for(let i=0;i<H;i+=2){c+=x[s+i]*x[want+i];e+=x[s+i]*x[s+i]}c/=Math.sqrt(e);if(c>best){best=c;at=s}}a=at}p=a;for(let i=0;i<W;i++){const v=x[a+i];if(v!==undefined)y[o+i]+=v*(o===0&&i<H?1:w[i])}}
+  const q=new AudioBuffer({length:n,sampleRate:sr,numberOfChannels:1});q.copyToChannel(y.subarray(0,n),0);return q}
 function wavBlob(b){const x=b.getChannelData(0),n=x.length,v=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,b.sampleRate,true);v.setUint32(28,b.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
   for(let i=0;i<n;i++)v.setInt16(44+i*2,clamp(x[i],-1,1)*32767,true);return new Blob([v],{type:'audio/wav'})}
 function stopAudio(){curStop&&curStop();curStop=null;playingNow=false;try{speechSynthesis.cancel()}catch(e){}ttsC&&ttsC.stop&&Promise.resolve(ttsC.stop()).catch(()=>{})}
-/* say(text): recorded voice first, then a Finnish device voice, then Claude's voice. Resolves true if something was heard. */
+/* say(text): recorded voice first, then a Finnish voice on the device, never a foreign one. Resolves true if something was heard. */
 async function say(t,{f=0,slow=S.set.slow}={}){stopAudio();const my={};say.my=my;
-  try{const b=await clipBuffer(t,f);if(say.my!==my)return false;
+  getV();if(S.set.vo&&voices.length){if(await sayLive(clean(t),slow))return true;if(say.my!==my)return false}
+  try{let b=await clipBuffer(t,f);if(say.my!==my)return false;if(b&&slow)b=stretchBuf(b,slow===2?1.2:1.48);
     if(b){const c=ac();playingNow=true;
       return await new Promise(res=>{let done=()=>{done=()=>{};playingNow=false;res(true)};
-        if(slow){const u=URL.createObjectURL(wavBlob(b)),e=new Audio(u);e.playbackRate=.68;e.preservesPitch=true;e.webkitPreservesPitch=true;const end=()=>{URL.revokeObjectURL(u);done()};e.onended=end;e.onerror=end;curStop=()=>{e.pause();end()};e.play().catch(end)}
-        else{const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.onended=()=>done();curStop=()=>{try{s.stop()}catch(e){}done()};s.start();setTimeout(()=>done(),b.duration*1000+600)}})}}
+        {const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.onended=()=>done();curStop=()=>{try{s.stop()}catch(e){}done()};s.start();setTimeout(()=>done(),b.duration*1000+600)}})}}
   catch(e){playingNow=false}
   return sayLive(clean(t),slow)}
-let voices=[];const getV=()=>{try{voices=speechSynthesis.getVoices().filter(v=>/^fi/i.test(v.lang))}catch(e){}};if('speechSynthesis'in window){getV();speechSynthesis.onvoiceschanged=getV}
+let voices=[];const getV=()=>{try{voices=speechSynthesis.getVoices().filter(v=>/^fi([-_]|$)/i.test(v.lang)&&!/espeak/i.test(v.name+v.voiceURI)&&!/^(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)/i.test(v.name))}catch(e){}};if('speechSynthesis'in window){getV();speechSynthesis.onvoiceschanged=getV}
 let ttsC=null;
 async function sayLive(t,slow){getV();
-  if(voices.length){return new Promise(r=>{const u=new SpeechSynthesisUtterance(t);u.lang='fi-FI';u.voice=voices.find(v=>/natural|google|online/i.test(v.name))||voices[0];u.rate=slow?.65:.92;playingNow=true;const e=()=>{playingNow=false;r(true)};u.onend=e;u.onerror=()=>{playingNow=false;r(false)};speechSynthesis.speak(u);setTimeout(e,1500+t.length*160)})}
-  if(ttsC===null)ttsC=(window.claude?.use&&await claude.use('tts'))||false;
-  if(ttsC){try{playingNow=true;await ttsC.speak(t,{rate:slow?.75:.95});playingNow=false;return true}catch(e){playingNow=false}}
+  if(voices.length){return new Promise(r=>{const u=new SpeechSynthesisUtterance(t);u.lang='fi-FI';u.voice=voices.find(v=>/natural|google|online/i.test(v.name))||voices[0];u.rate=slow===2?.78:slow?.6:.88;playingNow=true;const e=()=>{playingNow=false;r(true)};let on=0;u.onstart=()=>on=1;setTimeout(()=>{if(!on&&playingNow&&S.set.vo){speechSynthesis.cancel();S.set.vo=0;playingNow=false;r(false)}},2500);u.onend=e;u.onerror=()=>{playingNow=false;r(false)};speechSynthesis.speak(u);setTimeout(e,1500+t.length*160)})}
+  /* onlyFi: an English voice reading Finnish teaches the wrong sounds, so silence is better */
+  if(!sayLive.told){sayLive.told=1;toast('No Finnish voice for this one')}
   return false}
 /* small kantele-like sounds */
 function pluck(f,t=0,g=.16){if(!S.set.sound)return;const c=ac();if(!c)return;const o=c.createOscillator(),h=c.createOscillator(),a=c.createGain(),T=c.currentTime+t;o.type='triangle';h.type='sine';o.frequency.value=f;h.frequency.value=f*2.01;a.gain.setValueAtTime(0,T);a.gain.linearRampToValueAtTime(g,T+.008);a.gain.exponentialRampToValueAtTime(.0008,T+.9);o.connect(a);h.connect(a);a.connect(c.destination);o.start(T);h.start(T);o.stop(T+1);h.stop(T+1)}
