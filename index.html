@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <title>Vuosi suomeksi</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A year-long game for learning Finnish, from zero towards B1 and B2.">
+<meta name="theme-color" content="#27408b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>window.STANDALONE=1;if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"))</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap">
 <style>
 /* One palette in both themes: the world has its own daylight, set by the month. Snow-white panels, night-blue ink, lingonberry accent. */
@@ -19,6 +25,7 @@ input,textarea,select{font-size:17px;background:#fff;border:2px solid var(--line
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(orientation:landscape) and (max-height:520px){#app{grid-template:minmax(0,1fr)/minmax(0,.85fr) minmax(0,1fr)!important}#top{left:12px;right:12px;top:10px}#top h1{font-size:22px}#wtools{left:10px;right:10px;bottom:10px;flex-wrap:wrap;gap:6px}#wtools .btn{min-height:38px;font-size:13.5px;padding:5px 11px}.chip{font-size:13px;padding:4px 10px}.field{padding:16px 18px}}
 #app,#stage{height:var(--vvh,100%)!important}#stage{bottom:auto!important}#wtools{right:10px;flex-wrap:wrap}#wtools .btn{white-space:nowrap}@media(max-width:380px){#wtools{gap:5px}#wtools .btn{font-size:13px!important;padding:5px 9px!important}}
+.btn.mic{display:inline-flex;align-items:center;gap:9px;justify-content:center;min-height:54px;padding:0 24px}.btn.mic.rec{background:var(--berry);color:#fff;animation:mic 1.1s ease-in-out infinite}@keyframes mic{50%{box-shadow:0 0 0 9px #c2183f33}}@media(prefers-reduced-motion:reduce){.btn.mic.rec{animation:none}}
 </style>
 </head>
 <body>
