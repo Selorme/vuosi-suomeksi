@@ -26,6 +26,7 @@ input,textarea,select{font-size:17px;background:#fff;border:2px solid var(--line
 @media(orientation:landscape) and (max-height:520px){#app{grid-template:minmax(0,1fr)/minmax(0,.85fr) minmax(0,1fr)!important}#top{left:12px;right:12px;top:10px}#top h1{font-size:22px}#wtools{left:10px;right:10px;bottom:10px;flex-wrap:wrap;gap:6px}#wtools .btn{min-height:38px;font-size:13.5px;padding:5px 11px}.chip{font-size:13px;padding:4px 10px}.field{padding:16px 18px}}
 #app,#stage{height:var(--vvh,100%)!important}#stage{bottom:auto!important}#wtools{right:10px;flex-wrap:wrap}#wtools .btn{white-space:nowrap}@media(max-width:380px){#wtools{gap:5px}#wtools .btn{font-size:13px!important;padding:5px 9px!important}}
 .btn.mic{display:inline-flex;align-items:center;gap:9px;justify-content:center;min-height:54px;padding:0 24px}.btn.mic.rec{background:var(--berry);color:#fff;animation:mic 1.1s ease-in-out infinite}@keyframes mic{50%{box-shadow:0 0 0 9px #c2183f33}}@media(prefers-reduced-motion:reduce){.btn.mic.rec{animation:none}}
+@media (max-width:640px){#foot:has(#ft9){flex-wrap:wrap;gap:10px}#foot #ft9{flex:1 0 100%;text-align:center}#foot:has(#ft9) .btn{flex:1 1 0;justify-content:center;white-space:nowrap}#foot:has(#ft9) .btn{padding-left:10px;padding-right:10px}#foot:has(#ft9) .btn svg{flex:none}#foot:has(#ft9) #ok9{flex:1 0 100%}#foot:has(#ft9 ~ .rec) button:not(.rec){display:none}}
 </style>
 </head>
 <body>
