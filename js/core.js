@@ -152,8 +152,8 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let srBlocked=
 const inp=()=>!srBlocked&&SR?'sr':'dict';
 function listen(onPartial){ /* call straight from a click */
   if(SR&&!srBlocked){let r,fin='';const p=new Promise((res,rej)=>{r=new SR();r.lang='fi-FI';r.interimResults=true;r.maxAlternatives=3;
-      r.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript+' ';fin=t.trim();onPartial&&onPartial(fin)};
-      r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){srBlocked=true;rej('blocked')}else if(e.error==='no-speech')res('');else rej(e.error)};r.onend=()=>res(fin);
+      listen.alts=[];r.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript+' ';fin=t.trim();if(e.results.length===1){listen.alts=[];for(let k=1;k<e.results[0].length;k++)listen.alts.push(e.results[0][k].transcript)}else listen.alts=[];onPartial&&onPartial(fin)};
+      r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){srBlocked=true;rej('blocked')}else if(e.error==='no-speech'||e.error==='aborted')res('');else{if(e.error==='language-not-supported'||(listen.err=(listen.err||0)+1)>1)srBlocked=true;rej(e.error)}};r.onend=()=>res(fin);
       try{r.start()}catch(e){rej('blocked')}});return{done:p,stop:()=>{try{r.stop()}catch(e){}}}}
   if(dictC){let fin='',res,offs=[];const p=new Promise((y,n)=>{res=y;offs=[dictC.onPartial(({text})=>onPartial&&onPartial((fin+' '+text).trim())),dictC.onFinal(({text})=>{fin=(fin+' '+text).trim();onPartial&&onPartial(fin)}),dictC.onState(({state})=>{if(state==='idle')y(fin)})];dictC.start().catch(e=>n('blocked'))});
     return{done:p,stop:()=>{Promise.resolve(dictC.stop()).then(()=>res(fin)).catch(()=>res(fin))}}}
@@ -171,11 +171,65 @@ const undot=s=>s.replace(/ä/g,'a').replace(/ö/g,'o').replace(/å/g,'a');
 function lev(a,b){const m=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=m[0];m[0]=i;for(let j=1;j<=b.length;j++){const t=m[j];m[j]=Math.min(m[j]+1,m[j-1]+1,p+(a[i-1]!==b[j-1]));p=t}}return m[b.length]}
 function check(ans,want){const a=norm(ans),w=norm(want);if(a===w)return{ok:2};if(undot(a)===undot(w))return{ok:1,why:'Mind the dots: ä and ö are their own letters.'};
   const d=lev(a,w);if(w.length>5&&d===1){const dbl=x=>x.replace(/(.)\1+/g,'$1');return{ok:1,why:dbl(a)===dbl(w)?'Check the length: one letter or two?':'One letter off.'}}return{ok:0}}
+/* written and spoken forms that mean the same: hearing either is fine */
+const SPK={mä:'minä',sä:'sinä',mun:'minun',sun:'sinun',mut:'minut',sut:'sinut',mua:'minua',sua:'sinua',mulla:'minulla',sulla:'sinulla',mulle:'minulle',sulle:'sinulle',multa:'minulta',sulta:'sinulta',mussa:'minussa',sussa:'sinussa',oon:'olen',oot:'olet',ollaan:'olemme',onks:'onko',ookko:'oletko',ootko:'oletko',tää:'tämä',toi:'tuo',nää:'nämä',noi:'nuo',tän:'tämän',ton:'tuon',tiiän:'tiedän',tiiä:'tiedä',tiiät:'tiedät',meen:'menen',meet:'menet',tuun:'tulen',tuut:'tulet',ookoo:'ok',okei:'ok',miks:'miksi',siks:'siksi',vaik:'vaikka',sit:'sitten',nyt:'nyt',kyl:'kyllä',viel:'vielä',ihmisii:'ihmisiä',hei:'hei',moi:'moi'};
+const canon=x=>SPK[x]||x;
+/* how much of a line was said: the best of what was heard against any accepted version */
+function scoreSay(said,wants){const H=[said,...(listen.alts||[])].filter(Boolean),W=[].concat(wants).filter(Boolean);let best=null;for(const w of W)for(const h of H){const m=match(h,w),n=m.length||1,k=m.filter(x=>x.ok).length/n;if(!best||k>best.k)best={k,m,said:h,want:w}}if(!best)return{k:0,m:match('',W[0]||''),said:'',want:W[0]||'',ok:false,none:true};best.ok=best.k>=(best.m.length<=3?.6:.7);return best}
 /* word-by-word match for speech */
-function match(said,want){const s=norm(said).split(' '),used=new Set();return want.split(/\s+/).map(w=>{const n=norm(w);if(!n)return{w,ok:true};const i=s.findIndex((x,k)=>!used.has(k)&&(x===n||undot(x)===undot(n)||(n.length>4&&lev(x,n)<=1)||(n.length>7&&lev(x,n)<=2)));if(i>=0)used.add(i);return{w,ok:i>=0}})}
+/* the value of a Finnish number word: written, spoken, or with an ending */
+const NU=[[1,'yksi|yks|yhde|yhtä|yhteen'],[2,'kaksi|kaks|kahde(?!ks)|kahta|kahteen'],[3,'kolme|kolm|kol'],[4,'neljä|nelj|nel'],[5,'viisi|viis|viide|viittä|viiteen'],[6,'kuusi|kuus|kuude|kuutta|kuuteen'],[7,'seitsemä|seittemä|seitse|seiska'],[8,'kahdeksa|kaheksa|kasi'],[9,'yhdeksä|yheksä|ysi']],
+ NS='(?:ntä|nta|n|en|ää|aa|ä|a|tä|ta|ltä|lta|llä|lla|lle|ssä|ssa|stä|sta|ksi|een|ään|nä|na)?',NM='toista|toist|kymmen|kymp|kyt|sata|sada|tuha|miljoon',NA=NU.map(u=>u[1]).join('|'),
+ NR=NU.map(([v,p])=>[v,new RegExp('^(?:'+p+')'+NS+'(?=$|'+NM+'|'+NA+')')]),
+ NO={ensimmäinen:1,eka:1,toinen:2,toka:2,kolmas:3,neljäs:4,viides:5,kuudes:6,seitsemäs:7,kahdeksas:8,yhdeksäs:9,kymmenes:10,nolla:0,varttia:15,vartti:15,sataprosenttisesti:100,sataprosenttinen:100,sataprosenttista:100};
+function numVal(w){w=norm(w);if(/^\d+$/.test(w))return+w;if(w in NO)return NO[w];let t=0,h=0,any=0;while(w){let u=null;for(const[v,r]of NR){const m=w.match(r);if(m){u=v;w=w.slice(m[0].length);break}}let m;
+  if(u&&(m=w.match(/^toista?/))){h+=10+u}else if(m=w.match(new RegExp('^(?:kymmene|kymmen|kymppi|kymppiä|kymp|kytä|kyt)'+NS+'(?=$|tuha|'+NA+')')))h+=(u||1)*10;else if(m=w.match(new RegExp('^(?:satase|sataa|sata|sada)'+NS+'(?=$|tuha|kymmen|'+NA+')')))h+=(u||1)*100;else if(m=w.match(new RegExp('^(?:tuhatta|tuhat|tuhanne|tuhante)'+NS+'(?=$|sata|kymmen|'+NA+')'))){t+=((h+(u||0))||1)*1000;h=0}else if(m=w.match(/^miljoona[an]?(?=$)/)){t+=((h+(u||0))||1)*1e6;h=0}else if(u){h+=u;any=1;continue}else return null;
+  w=w.slice(m[0].length);any=1}return any?t+h:null}
+/* clock times in a sentence: puoli yhdeksän is 8.30 */
+function clocks(W){const out=[];for(let i=0;i<W.length;i++){const v=W[i].v,p=W[i].n;if(p==='puoli'&&W[i+1]&&W[i+1].v>0&&W[i+1].v<25)out.push([i,i+1,(W[i+1].v-1)*60+30]);if(v>0&&v<30&&W[i+2]&&W[i+2].v>0&&W[i+2].v<25){const k=W[i+1].n,h=W[i+2].v*60;if(k==='yli')out.push([i,i+2,h+v]);if(/^vail+[ea]$|^vaille$/.test(k))out.push([i,i+2,h-v])}if(v>0&&v<25)out.push([i,i,v*60])}return out}
+function match(said,want){const raw=said.toLowerCase(),T=want.split(/\s+/).filter(Boolean).map(w=>({w,n:norm(w),v:numVal(w),ok:false}));
+  const times=[...raw.matchAll(/(\d{1,2})[.:](\d\d)(?!\d)/g)].map(m=>+m[1]*60+ +m[2]),eur=/€|\beur\b/.test(raw),pct=/%/.test(raw);
+  const s=norm(raw.replace(/(\d)\s(?=\d{3}(?!\d))/g,(m,d)=>d+' ').replace(/(\d)(?=[^\d\s.,:])/g,'$1 ').replace(/[€%]/g,' ')).split(' ').filter(Boolean),used=new Set();
+  T.forEach(t=>{if(!t.n){t.ok=true;return}const n=t.n,i=s.findIndex((x,k)=>!used.has(k)&&(x===n||undot(x)===undot(n)||canon(x)===canon(n)||(n.length>4&&lev(x,n)<=1&&!(t.v!=null&&numVal(x)!=null&&numVal(x)!==t.v))||(n.length>7&&lev(x,n)<=2&&!(t.v!=null&&numVal(x)!=null&&numVal(x)!==t.v))));if(i>=0){used.add(i);t.ok=true}});
+  /* one compound heard as several words, or several words heard as one */
+  T.forEach(t=>{if(t.ok||t.n.length<6&&!t.n.includes(' '))return;for(let i=0;i<s.length&&!t.ok;i++){let c='';const z=t.n.replace(/ /g,'');for(let j=i;j<Math.min(s.length,i+5);j++){if(used.has(j))break;c+=s[j];if(j>i&&lev(c,z)<=(z.length>9?1:0)){for(let k=i;k<=j;k++)used.add(k);t.ok=true;break}}}});
+  /* numbers by value: each heard number may stand for one number word, or for several in a row (123) */
+  s.forEach((x,k)=>{if(used.has(k))return;const v=numVal(x);if(v==null)return;const dig=/^\d+$/.test(x);for(let i=0;i<T.length;i++){if(T[i].v==null||T[i].ok)continue;let c='',p=0;for(let j=i;j<T.length&&T[j].v!=null&&!T[j].ok;j++){const q=T[j].v;c+=q;p=j===i?q:q>=100&&q>p?p*q:p+q;if(j===i?q===v:dig&&(c===x||p===v)){for(let z=i;z<=j;z++)T[z].ok=true;used.add(k);return}if(c.length>x.length+3)break}}});
+  /* heard as separate digits: 20 5 for 25 */
+  T.forEach(t=>{if(t.ok||t.v==null||t.v<21)return;for(let k=0;k<s.length-1;k++){if(used.has(k)||used.has(k+1))continue;const a=numVal(s[k]),b=numVal(s[k+1]);if(a!=null&&b!=null&&(a%10===0&&a>0&&a+b===t.v&&b<a||a<10&&b>=100&&a*b===t.v)){used.add(k);used.add(k+1);t.ok=true;return}}});
+  if(times.length)clocks(T).forEach(([i,j,m])=>{if(times.some(q=>(q-m)%720===0))for(let k=i;k<=j;k++)T[k].ok=true});
+  T.forEach(t=>{if(!t.ok&&(eur&&/^euro/.test(t.n)||pct&&/^pros/.test(t.n)||t.n==='kello'&&s.includes('klo')))t.ok=true});
+  return T.map(t=>({w:t.w,ok:t.ok}))}
 const tapText=t=>t.split(/([A-Za-zÅÄÖåäöŠšŽž]+(?:-[A-Za-zÅÄÖåäö]+)*)/).map((x,i)=>i%2?`<button class="tw" type="button">${esc(x)}</button>`:esc(x)).join('');
 
 /* ---------- Claude inside the game ---------- */
 let sampleC;async function claudeAsk(){if(sampleC===undefined)sampleC=(window.claude?.use&&await claude.use('sample'))||null;return sampleC}
-async function askJSON(prompt,opts){const s=await claudeAsk();if(!s)throw{code:'none'};return s.json(prompt,opts)}
-const askErr=e=>e?.code==='none'||e?.code==='not_granted'?'Claude is not available here. Open the game from your Claude account and allow it when asked.':e?.code==='rate_limited'?'Too many requests at once. Wait a minute and try again.':'That did not come through. Try again.';
+/* an AI model on the player's own computer (Ollama), for the copy that runs without Claude */
+let LAI=null;try{LAI=JSON.parse(localStorage.getItem('vs-ai')||'null')}catch(e){}
+const LURL='http://localhost:11434',aiOn=()=>!ALONE||!!LAI,aiName=()=>ALONE?'your AI':'Claude';
+function setLAI(m){LAI=m?{model:m}:null;try{m?localStorage.setItem('vs-ai',JSON.stringify(LAI)):localStorage.removeItem('vs-ai')}catch(e){}}
+async function localModels(){let r;try{r=await fetch(LURL+'/api/tags')}catch(e){throw{code:'offline'}}if(r.status===403)throw{code:'origin'};if(!r.ok)throw{code:'bad'};return((await r.json()).models||[]).map(m=>m.name)}
+async function localAsk(p,model){const messages=Array.isArray(p)?p:[{role:'user',content:p}],go=async think=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),3e5);try{return await fetch(LURL+'/api/chat',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({model:model||LAI.model,messages,stream:false,format:'json',...(think?{think:false}:{}),options:{temperature:.2,num_ctx:8192}})})}catch(e){throw{code:e.name==='AbortError'?'slow':'offline'}}finally{clearTimeout(t)}};
+  let r=await go(true);if(r.status===400)r=await go(false);if(r.status===403)throw{code:'origin'};if(r.status===404)throw{code:'nomodel'};if(!r.ok)throw{code:'bad'};
+  const x=String((await r.json()).message?.content||'').replace(/<think>[\s\S]*?<\/think>/g,'');const a=x.indexOf('{'),b=x.lastIndexOf('}');if(a<0||b<a)throw{code:'bad'};try{return JSON.parse(x.slice(a,b+1))}catch(e){throw{code:'bad'}}}
+async function askJSON(prompt,opts){if(ALONE&&LAI)return localAsk(prompt);const s=await claudeAsk();if(!s)throw{code:'none'};return s.json(prompt,opts)}
+const LERR={offline:'I cannot reach the AI on this computer. Open Ollama, then try again.',origin:'Ollama is running, but it does not allow this page yet. Do step 3 in Settings, then restart Ollama.',nomodel:'That model is not on this computer any more. Choose one in Settings.',slow:'The AI took more than five minutes. A smaller model will be faster.',bad:'The AI gave an answer the game could not read. Try again.'};
+const askErr=e=>ALONE&&LERR[e?.code]||e?.code==='none'||e?.code==='not_granted'?'Claude is not available here. Open the game from your Claude account and allow it when asked.':e?.code==='rate_limited'?'Too many requests at once. Wait a minute and try again.':'That did not come through. Try again.';
+
+
+/* ---------- a quick check without any AI: spelling and simple verb endings ---------- */
+let KNW=null;function knownWords(){if(KNW)return KNW;KNW=new Set(Object.keys(D.w));const add=t=>String(t).toLowerCase().split(/[^a-zåäöšž]+/).forEach(x=>x&&KNW.add(x));Object.keys(WORDS).forEach(add);Object.keys(AUD).forEach(add);return KNW}
+const PERS={minä:['n','I','olen, asun, puhun'],mä:['n','I','oon, asun, puhun'],sinä:['t','you','olet, asut, puhut'],sä:['t','you','oot, asut, puhut'],me:['mme','we','olemme, asumme, puhumme'],te:['tte','you (many)','olette, asutte, puhutte'],he:['vat|vät','they','ovat, asuvat, puhuvat']};
+function quickCheck(text){const K=knownWords(),out=[],odd=[],seen=new Set(),tag=x=>(D.w[x]||[])[2]||'',verb=x=>/present|past|command|would/.test(tag(x))||/^to /.test((WORDS[x]||{}).en||'');
+  const sents=text.split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+  sents.forEach(S1=>{const T=S1.match(/[A-Za-zÅÄÖåäöŠšŽž]+(?:-[A-Za-zÅÄÖåäö]+)*/g)||[];
+    if(T.length>1&&/^[a-zåäö]/.test(S1))out.push([T[0],T[0][0].toUpperCase()+T[0].slice(1),'A sentence starts with a capital letter.']);
+    if(T.length>2&&!/^[^ ]+(, [^ ]+)+$/.test(S1)&&!/[.!?…:"”]$/.test(S1))out.push([S1.split(' ').slice(-1)[0],S1.split(' ').slice(-1)[0]+'.','End the sentence with a full stop, ! or ?']);
+    T.forEach((w,i)=>{const x=w.toLowerCase(),p=T[i-1]?.toLowerCase(),q=T[i+1]?.toLowerCase();
+      if(i&&/^[A-ZÅÄÖ]/.test(w)){if(/^(Maanan|Tiis|Keskiviik|Tors|Perjan|Lauan|Sunnun)tai|^(Tammi|Helmi|Maalis|Huhti|Touko|Kesä|Heinä|Elo|Syys|Loka|Marras|Joulu)kuu|^(Suomea|Englantia|Ruotsia|Suomeksi|Englanniksi)$/.test(w))out.push([w,x,'Days, months and languages have a small letter in Finnish.']);return}
+      if(!K.has(x)&&!seen.has(x)&&x.length>1&&!x.split('-').every(y=>K.has(y))){seen.add(x);let best=null;for(const k of K){if(Math.abs(k.length-x.length)>1||x.length<3)continue;const d=undot(k)===undot(x)?.5:lev(x,k);if(d<=1&&(!best||d<best[1]||d===best[1]&&k[0]===x[0]&&best[0][0]!==x[0]))best=[k,d]}
+        if(best)out.push([w,best[0],best[1]===.5?'Mind the dots: ä and ö are their own letters.':best[0].replace(/(.)\1+/g,'$1')===x.replace(/(.)\1+/g,'$1')?'One letter or two? The length changes the word.':'Perhaps you meant this word.',1]);else odd.push(w)}
+      if(p&&/^(en|et|ei|emme|ette|eivät)$/.test(p)&&/^(I|you|we|they|you all), present|^he, she, it, present/.test(tag(x))&&!/^(ole|syö|juo|vie|saa|voi|jää|käy|myy|tuo|lyö|soi|ui)$/.test(x)){const base=(D.w[x]||[])[0],c=Object.keys(D.w).find(k=>D.w[k][0]===base&&/^command/.test(tag(k)));out.push([p+' '+w,c?p+' '+c:p+' …','After en, et, ei the verb loses its personal ending.'])}
+      const INV9=p&&(/(ko|kö|ks)$/.test(p)||/^(en|et|ei|emme|ette|eivät)$/.test(p)),P=INV9?null:PERS[x];if(P&&q&&!K.has('')&&verb(q)&&!/^(en|et|ei|emme|ette|eivät|ja|tai)$/.test(q)&&!new RegExp('('+P[0]+')$').test(q)&&!(x==='me'&&/(aan|ään)$/.test(q))&&!(x==='he'&&/ne$/.test(q))){const base=(D.w[q]||[q])[0],c=Object.keys(D.w).find(k=>D.w[k][0]===base&&/present/.test(tag(k))&&new RegExp('('+P[0]+')$').test(k)&&new RegExp('^'+P[1].replace(' (many)','.*')+'\\b').test(tag(k)));out.push([w+' '+T[i+1],c?w+' '+c:w+' …'+P[0].split('|')[0],`With ${x} the verb ends in -${P[0].replace('|',' or -')}: ${P[2]}.`])}})});
+  return{fixes:out.slice(0,8),odd:odd.slice(0,8),n:sents.length}}
+function quickHtml(r){return`<div style="display:grid;gap:12px"><p><b>${r.fixes.length?`${r.fixes.length} thing${r.fixes.length>1?'s':''} to look at`:'Nothing wrong that I can see'}</b></p>${r.fixes.map(x=>`<p><span class="w0">${esc(x[0])}</span> → <b class="w1">${esc(x[1])}</b><br><span class="mut">${esc(x[2])}</span></p>`).join('')}${r.odd.length?`<p class="mut">Not in my word list, so I cannot judge: ${r.odd.map(esc).join(', ')}.</p>`:''}<p class="sm mut">This quick check only sees spelling, capitals and simple verb endings. It cannot tell whether the sentence means what you want.</p></div>`}
