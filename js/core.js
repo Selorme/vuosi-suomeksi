@@ -104,7 +104,14 @@ async function loadSprite(f){if(bufs.has(f)){const b=bufs.get(f);bufs.delete(f);
     while(i+4<b.length){if(b[i]!==255||(b[i+1]&0xfe)!==0xf2){i++;continue}fr.push(i);i+=Math.floor(72000*BR[b[i+2]>>4]/22050)+(b[i+2]>>1&1)}fr.push(b.length);return{b,fr}})();
   bufs.set(f,p);p.catch(()=>bufs.delete(f));if(bufs.size>14)bufs.delete(bufs.keys().next().value);return p}
 const clean=t=>t.replace(/\s*\([^)]*\)/g,'').trim();
-const audKey=(t,f)=>{t=clean(t);if(typeof f==='string'){if(AUD[f+':'+t])return f+':'+t;f=/^(Mikko|Eero|Shane|Ilja|Myyjä|Mies|Omistaja|Huoltomies|Puheenjohtaja|Opas)$/.test(f)?0:1}if(!f&&AUD['f:'+t]&&AUD[t]){let h=0;for(const c of t)h+=c.charCodeAt(0);f=h%2}return f&&AUD['f:'+t]?'f:'+t:AUD[t]?t:AUD['f:'+t]?'f:'+t:null};
+/* one recording for each text, whoever says it */
+let anyK=null;const audKey=t=>{t=clean(t);if(AUD[t])return t;if(!anyK||anyK.n!==AUD){anyK=new Map();anyK.n=AUD;for(const k in AUD){const m=k.match(/^(?:f|[A-ZÅÄÖ][a-zåäö]+):(\S.*)$/s);if(m&&!AUD[m[1]]&&!anyK.has(m[1]))anyK.set(m[1],k)}}return anyK.get(t)||null};
+/* who says a text in the stories, so that the same sentence always has the same voice */
+let whoM=null;const whoSays=t=>{if(!whoM){whoM=new Map();const add=(x,n)=>{if(typeof x==='string'&&x){x=clean(x);if(!whoM.has(x))whoM.set(x,n)}};D.ch.forEach(c=>c.weeks.forEach(w=>w.lines.forEach(l=>add(l[1],l[0]))));D.x.fic.forEach(f=>(f.l||[]).forEach(l=>{add(l[1],l[0]);add(l[2],l[0])}))}return whoM.get(t)};
+const MEN=/^(Mikko|Eero|Shane|Ilja|Myyjä|Mies|Omistaja|Huoltomies|Puheenjohtaja|Opas)$/;
+const goodV=v=>/natural|neural|enhanced|premium|google/i.test(v.name+v.voiceURI)||/Android/i.test(navigator.userAgent);
+let devBad=false;const useDev=()=>!devBad&&voices.length>0&&(S.set.va===1||S.set.va!==0&&voices.some(goodV));
+const pickV=t=>{const G=voices.filter(goodV),L=G.length?G:voices,man=L.find(v=>/harri|onni/i.test(v.name)),main=L.find(v=>/noora/i.test(v.name))||L.find(v=>/selma|satu|heidi/i.test(v.name))||L.find(v=>v!==man)||L[0];return man&&MEN.test(whoSays(t)||'')?man:main};
 async function clipBuffer(t,f){const k=audKey(t,f);if(!k)return null;const[file,s,d]=AUD[k],{b,fr}=await loadSprite(file);
   const a=clamp(Math.floor(s*22050/576)-1,0,fr.length-2),z=clamp(Math.ceil(((s+d)*22050+1105)/576)+2,a+1,fr.length-1),part=b.slice(fr[a],fr[z]).buffer;
   const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,o=new O(1,1,22050),raw=await new Promise((y,n)=>{const q=o.decodeAudioData(part,y,n);q&&q.then&&q.then(y,n)});
@@ -112,7 +119,7 @@ async function clipBuffer(t,f){const k=audKey(t,f);if(!k)return null;const[file,
   const x=raw.getChannelData(0),T=.004;let i=0,j=x.length-1;while(i<j&&Math.abs(x[i])<T)i++;while(j>i&&Math.abs(x[j])<T)j--;i=Math.max(0,i-700);j=Math.min(x.length,j+1500);
   const out=new AudioBuffer({length:Math.max(1,j-i),sampleRate:raw.sampleRate,numberOfChannels:1});out.copyToChannel(x.slice(i,j),0);
   /* nobody should rush at a learner: anything faster than an easy pace is slowed, at the same pitch */
-  const L=(t.replace(/^[^ :]+:/,'').match(/[a-zåäöšž]/gi)||[]).length,cap=/^[nq]?d(9|1\d|l)/.test(file)?12.4:11.2,q=L>2?L/cap/Math.max(.15,out.duration-.17):1;return q>1.04?stretchBuf(out,Math.min(q,1.5)):out}
+  const L=(t.replace(/^[^ :]+:/,'').match(/[a-zåäöšž]/gi)||[]).length,cap=/^[nq]?d(9|1\d|l)/.test(file)?12.4:11.2,q=L>2?L/cap/Math.max(.15,out.duration-.17):1;return q>1.3?stretchBuf(out,Math.min(q/1.1,1.3)):out}
 /* overlapping short slices, each laid where it best matches the last one */
 function stretchBuf(b,k){const x=b.getChannelData(0),sr=b.sampleRate,H=Math.round(sr*.013),W=H*2,R=Math.round(sr*.009),n=Math.round(x.length*k),y=new Float32Array(n+W),w=new Float32Array(W);for(let i=0;i<W;i++)w[i]=.5-.5*Math.cos(Math.PI*2*(i+.5)/W);let p=0;for(let o=0;o<n;o+=H){let a=Math.round(o/k);if(o){const want=p+H;let best=-1e9,at=a;for(let d=-R;d<=R;d+=2){const s=a+d;if(s<0||s+H>x.length||want+H>x.length)continue;let c=0,e=1e-6;for(let i=0;i<H;i+=2){c+=x[s+i]*x[want+i];e+=x[s+i]*x[s+i]}c/=Math.sqrt(e);if(c>best){best=c;at=s}}a=at}p=a;for(let i=0;i<W;i++){const v=x[a+i];if(v!==undefined)y[o+i]+=v*(o===0&&i<H?1:w[i])}}
   const q=new AudioBuffer({length:n,sampleRate:sr,numberOfChannels:1});q.copyToChannel(y.subarray(0,n),0);return q}
@@ -122,7 +129,7 @@ function wavBlob(b){const x=b.getChannelData(0),n=x.length,v=new DataView(new Ar
 function stopAudio(){curStop&&curStop();curStop=null;playingNow=false;try{speechSynthesis.cancel()}catch(e){}ttsC&&ttsC.stop&&Promise.resolve(ttsC.stop()).catch(()=>{})}
 /* say(text): recorded voice first, then a Finnish voice on the device, never a foreign one. Resolves true if something was heard. */
 async function say(t,{f=0,slow=S.set.slow}={}){stopAudio();const my={};say.my=my;
-  getV();if(S.set.vo&&voices.length){if(await sayLive(clean(t),slow))return true;if(say.my!==my)return false}
+  getV();if(useDev()){if(await sayLive(clean(t),slow))return true;if(say.my!==my)return false}
   try{let b=await clipBuffer(t,f);if(say.my!==my)return false;if(b&&slow)b=stretchBuf(b,slow===2?1.2:1.48);
     if(b){const c=ac();playingNow=true;
       return await new Promise(res=>{let done=()=>{done=()=>{};playingNow=false;res(true)};
@@ -132,7 +139,7 @@ async function say(t,{f=0,slow=S.set.slow}={}){stopAudio();const my={};say.my=my
 let voices=[];const getV=()=>{try{voices=speechSynthesis.getVoices().filter(v=>/^fi([-_]|$)/i.test(v.lang)&&!/espeak/i.test(v.name+v.voiceURI)&&!/^(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)/i.test(v.name))}catch(e){}};if('speechSynthesis'in window){getV();speechSynthesis.onvoiceschanged=getV}
 let ttsC=null;
 async function sayLive(t,slow){getV();
-  if(voices.length){return new Promise(r=>{const u=new SpeechSynthesisUtterance(t);u.lang='fi-FI';u.voice=voices.find(v=>/natural|google|online/i.test(v.name))||voices[0];u.rate=slow===2?.78:slow?.6:.88;playingNow=true;const e=()=>{playingNow=false;r(true)};let on=0;u.onstart=()=>on=1;setTimeout(()=>{if(!on&&playingNow&&S.set.vo){speechSynthesis.cancel();S.set.vo=0;playingNow=false;r(false)}},2500);u.onend=e;u.onerror=()=>{playingNow=false;r(false)};speechSynthesis.speak(u);setTimeout(e,1500+t.length*160)})}
+  if(voices.length&&!devBad){return new Promise(r=>{const u=new SpeechSynthesisUtterance(t);u.lang='fi-FI';u.voice=pickV(t);u.rate=slow===2?.78:slow?.6:.88;playingNow=true;const e=()=>{playingNow=false;r(true)};let on=0;u.onstart=()=>on=1;setTimeout(()=>{if(!on&&playingNow){speechSynthesis.cancel();devBad=true;playingNow=false;r(false)}},2800);u.onend=e;u.onerror=()=>{playingNow=false;r(false)};speechSynthesis.speak(u);setTimeout(e,4000+t.length*(slow?240:160))})}
   /* onlyFi: an English voice reading Finnish teaches the wrong sounds, so silence is better */
   if(!sayLive.told){sayLive.told=1;toast('No Finnish voice for this one')}
   return false}
